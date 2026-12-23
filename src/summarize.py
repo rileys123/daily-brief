@@ -5,10 +5,13 @@ import anthropic
 from dotenv import load_dotenv
 
 load_dotenv() # load key from .env
-client = anthropic.Anthropic() # picks up the API key automatically
+client = anthropic.Anthropic(max_retries=5) # picks up the API key automatically
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 400
+INPUT_TOKEN_COST = 0.1 # per million tokens
+OUTPUT_TOKEN_COST = 0.5 # per million tokens
+BUDGET_WARNING = 0.00035 # 5 cents
 
 # list of keys dictionary returned by the model must have
 REQUIRED_FIELDS = [
@@ -42,8 +45,8 @@ def call_model(system_prompt, user_message):
     )
     for block in response.content:
         if block.type == "text":
-            return block.text
-    return None
+            return block.text, response.usage
+    return None, None
 
 # strip the ```json wrapper if the model added one
 def strip_fences(text):
@@ -78,14 +81,24 @@ def validate(data):
 
 def summarize_article(title, summary, system_prompt):
     user_message = build_user_message(title, summary)
+    input_token_usage = 0
+    output_token_usage = 0
     for attempt in range(2): # try twice
-        raw = call_model(system_prompt, user_message)
-        if raw is None:
-            continue
-        data = parse_json(strip_fences(raw))
-        if validate(data):
-            return data
-    return None
+        try: 
+            raw_text, raw_usage = call_model(system_prompt, user_message)
+            if raw_usage is None:
+                continue
+            input_token_usage += raw_usage.input_tokens
+            output_token_usage += raw_usage.output_tokens
+            if raw_text is None:
+                continue
+            data = parse_json(strip_fences(raw_text))
+            if validate(data):
+                return data, input_token_usage, output_token_usage
+        except anthropic.APIError as e:
+            print(f"Error on '{title}': {e}")
+            return None, input_token_usage, output_token_usage
+    return None, input_token_usage, output_token_usage
 
 # debug version of summarize_article that prints out the raw output from the model and the parsed dictionary
 '''def summarize_article(title, summary, system_prompt):
@@ -108,16 +121,34 @@ def run_batch(version, df, n=10):
     system_prompt = load_prompt(version)
     results = []
     successes = 0
+    input_tokens = 0
+    output_tokens = 0
+    running_cost = 0
+    warning_printed = False
     for _, row in df.head(n).iterrows():
-        result = summarize_article(row["title"], row["summary"], system_prompt)
+        result, result_input_tokens, result_output_tokens = summarize_article(row["title"], row["summary"], system_prompt)
         results.append(result)
+        input_tokens += result_input_tokens
+        output_tokens += result_output_tokens
+        running_cost = calculate_cost(input_tokens, output_tokens)
+        if running_cost >= BUDGET_WARNING and warning_printed == False:
+            print(f"Warning: running cost above {BUDGET_WARNING}")
+            warning_printed = True
         if result is not None:
             successes = successes + 1
-    print(f"{version}: {successes}/{n} parsed")
+    cost = calculate_cost(input_tokens, output_tokens)
+    print(f"{version}: {successes}/{n} parsed. {input_tokens} input tokens used. {output_tokens} output tokens used. total cost: ${cost:.6f}")
 
     with open(f"data/results_{version}_n{n}.json", "w") as f:
         json.dump(results, f, indent=2) # write a python dictionary out to a file as JSON text
     return results
+
+def calculate_cost(input_tokens, output_tokens):
+    input_cost = input_tokens * INPUT_TOKEN_COST / 1000000
+    output_cost = output_tokens * OUTPUT_TOKEN_COST / 1000000
+    return input_cost + output_cost
+
+
 
 if __name__ == "__main__":
     import pandas as pd
@@ -129,8 +160,10 @@ if __name__ == "__main__":
     # run_batch("v3", df)
     # run_batch("v4", df, n=30)
 
-    run_batch("v5", df, n=10)
-    run_batch("v5", df, n=30)
+    # run_batch("v5", df, n=10)
+    # run_batch("v5", df, n=30)
+
+    run_batch("v5", df, n=3)
 
     
 
