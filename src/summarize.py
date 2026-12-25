@@ -4,6 +4,8 @@ from pathlib import Path
 import anthropic
 from dotenv import load_dotenv
 
+import pandas as pd
+
 load_dotenv() # load key from .env
 client = anthropic.Anthropic(max_retries=5) # picks up the API key automatically
 
@@ -11,7 +13,7 @@ MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 400
 INPUT_TOKEN_COST = 0.1 # per million tokens
 OUTPUT_TOKEN_COST = 0.5 # per million tokens
-BUDGET_WARNING = 0.00035 # 5 cents
+BUDGET_WARNING = 0.05 # 5 cents
 
 # list of keys dictionary returned by the model must have
 REQUIRED_FIELDS = [
@@ -25,6 +27,24 @@ VALID_TOPICS = [
     "macro", "central banks", "equities", "credit", "rates/FX",
     "commodities", "geopolitics", "tech/AI", "other",
 ]
+
+# assign weights to different sources
+SOURCE_WEIGHTS = {
+    "BBC Business": 0.3,
+    "NYT Business": 0.3,
+    "Federal Reserve Press Releases": 0.4,
+}
+
+# weights for recency, source, topic
+W1, W2, W3 = 0.4, 0.2, 0.4
+
+# topic values, starting guesses, assigning 0.1-0.9: 
+# central banks ranks high due to control over monetary policy, interest rates, money supply
+# rates/FX also ranks high; bond markets and currency markets 
+TOPIC_VALUES = {
+    "macro": 0.7, "central banks": 0.9, "equities": 0.5, "credit": 0.6, "rates/FX": 0.8,
+    "commodities": 0.3, "geopolitics": 0.2, "tech/AI": 0.4, "other": 0.1,
+}
 
 # load the prompt and build the message
 def load_prompt(version):
@@ -119,28 +139,30 @@ def summarize_article(title, summary, system_prompt):
 # run versions side by side
 def run_batch(version, df, n=10):
     system_prompt = load_prompt(version)
-    results = []
+    results = [] # list of dictionaries
     successes = 0
     input_tokens = 0
     output_tokens = 0
-    running_cost = 0
     warning_printed = False
     for _, row in df.head(n).iterrows():
         result, result_input_tokens, result_output_tokens = summarize_article(row["title"], row["summary"], system_prompt)
-        results.append(result)
+        entry = {"title": row["title"], "link": row["link"], "source": row["source"], "published": row["published"], "analysis": result}
+        results.append(entry)
+
+        with open(f"data/results_{version}_n{n}.json", "w") as f:
+            json.dump(results, f, indent=2) # write a python dictionary out to a file as JSON text
+
         input_tokens += result_input_tokens
         output_tokens += result_output_tokens
         running_cost = calculate_cost(input_tokens, output_tokens)
-        if running_cost >= BUDGET_WARNING and warning_printed == False:
-            print(f"Warning: running cost above {BUDGET_WARNING}")
+        if running_cost >= BUDGET_WARNING and not warning_printed:
+            print(f"Warning: running cost above ${BUDGET_WARNING:.2f}.")
             warning_printed = True
         if result is not None:
             successes = successes + 1
     cost = calculate_cost(input_tokens, output_tokens)
     print(f"{version}: {successes}/{n} parsed. {input_tokens} input tokens used. {output_tokens} output tokens used. total cost: ${cost:.6f}")
 
-    with open(f"data/results_{version}_n{n}.json", "w") as f:
-        json.dump(results, f, indent=2) # write a python dictionary out to a file as JSON text
     return results
 
 def calculate_cost(input_tokens, output_tokens):
@@ -148,10 +170,22 @@ def calculate_cost(input_tokens, output_tokens):
     output_cost = output_tokens * OUTPUT_TOKEN_COST / 1000000
     return input_cost + output_cost
 
+def recency_score(published, now=None):
+    if now is None:
+        now = pd.Timestamp.now(tz="UTC") # use current time
+    age_hours = (now - pd.to_datetime(published)).total_seconds() / 3600 # time difference in hours
+    return max(0, 1 - age_hours / 48)
+
+def score_entry(entry, now=None):
+    if entry.get("analysis") is None or entry["analysis"]["finance_relevant"] is False:
+        return 0
+    recency = recency_score(entry["published"], now)
+    topic = entry["analysis"]["topic"]
+    return W1*recency + W2*SOURCE_WEIGHTS.get(entry.get("source"), 0.5) + W3*TOPIC_VALUES[topic]
+
 
 
 if __name__ == "__main__":
-    import pandas as pd
 
     df = pd.read_csv("data/articles_2026-12-17.csv")
 
@@ -160,10 +194,16 @@ if __name__ == "__main__":
     # run_batch("v3", df)
     # run_batch("v4", df, n=30)
 
-    # run_batch("v5", df, n=10)
+    run_batch("v5", df, n=10)
+    now = pd.to_datetime(df["published"]).max()
+    with open("data/results_v5_n10.json") as f:
+        entries = json.load(f)
+    for e in entries:
+        print(round(score_entry(e, now), 3), e["analysis"]["topic"] if e["analysis"] else None, e["title"][:50])
     # run_batch("v5", df, n=30)
 
-    run_batch("v5", df, n=3)
+    # run_batch("v5", df, n=3)
+
 
     
 
