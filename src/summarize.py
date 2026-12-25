@@ -42,8 +42,8 @@ W1, W2, W3 = 0.4, 0.2, 0.4
 # central banks ranks high due to control over monetary policy, interest rates, money supply
 # rates/FX also ranks high; bond markets and currency markets 
 TOPIC_VALUES = {
-    "macro": 0.7, "central banks": 0.9, "equities": 0.5, "credit": 0.6, "rates/FX": 0.8,
-    "commodities": 0.3, "geopolitics": 0.2, "tech/AI": 0.4, "other": 0.1,
+    "macro": 0.7, "central banks": 0.9, "equities": 0.4, "credit": 0.6, "rates/FX": 0.8,
+    "commodities": 0.2, "geopolitics": 0.5, "tech/AI": 0.3, "other": 0.1,
 }
 
 # load the prompt and build the message
@@ -183,6 +183,33 @@ def score_entry(entry, now=None):
     topic = entry["analysis"]["topic"]
     return W1*recency + W2*SOURCE_WEIGHTS.get(entry.get("source"), 0.5) + W3*TOPIC_VALUES[topic]
 
+def get_score(pair):
+    return pair[0]
+
+def select_top(entries, now, limit=10, max_per_topic=3):
+    scored = []
+
+    # score everything, skip zeros, and store (score, entry) pairs
+    for entry in entries:
+        score = score_entry(entry, now=now)
+        if score == 0:
+            continue
+        scored.append((score, entry))
+    scored = sorted(scored, key = get_score, reverse = True) # sort by score highest to lowest
+
+    
+    picked = []
+    topic_counts = {}
+    for score, entry in scored:
+        topic = entry["analysis"]["topic"]
+        if topic_counts.get(topic, 0) >= max_per_topic:
+            continue
+        picked.append(entry)
+        topic_counts[topic] = topic_counts.get(topic, 0) + 1
+
+        if len(picked) == limit:
+            break
+    return picked
 
 
 if __name__ == "__main__":
@@ -194,12 +221,16 @@ if __name__ == "__main__":
     # run_batch("v3", df)
     # run_batch("v4", df, n=30)
 
-    run_batch("v5", df, n=10)
+    # run_batch("v5", df, n=10)
     now = pd.to_datetime(df["published"]).max()
     with open("data/results_v5_n10.json") as f:
         entries = json.load(f)
-    for e in entries:
-        print(round(score_entry(e, now), 3), e["analysis"]["topic"] if e["analysis"] else None, e["title"][:50])
+    
+    # for e in entries:
+    #   print(round(score_entry(e, now), 3), e["analysis"]["topic"] if e["analysis"] else None, e["title"][:50])
+    top = select_top(entries, now, limit=5, max_per_topic=1)
+    for e in top:
+        print(e["analysis"]["topic"], e["title"][:50])
     # run_batch("v5", df, n=30)
 
     # run_batch("v5", df, n=3)
