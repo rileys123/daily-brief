@@ -1,4 +1,4 @@
-# Prompt Log: summarize prompt, versions 1 to 4
+# Prompt Log: summarize prompt
 
 ## How to read this log
 
@@ -142,3 +142,87 @@ re-checked against all the earlier problems, not just the ones I targeted.
 v4 is the best version so far (fewest filler openings, most useful flag).
 Known issues are tracked above. Next: run v4 on 30 articles to test the 95%
 parse target.
+
+## v4 on 30 articles (Dec 21, 2026)
+Result: 30/30 parsed (goal was at least 95%). Goal met.
+Checked: "The BBC reports" in the pension article is faithful; the source
+text names the BBC.
+Problems seen:
+- Region wrongly "not stated" for Poundland (text names UK and Ireland)
+- Flag true on only 7/30; may be too lenient
+- 14/30 labeled "other", including finance-relevant stories (Lemme $1bn sale,
+  Poundland administration)
+- Tariff stories split between geopolitics and other
+- Many articles are not finance-relevant (soft play centres, Travelodge),
+  and the model strains to write why_it_matters for them
+- Still not counting retries
+Decision: v4 is acceptable for M4. A v5 could fix region, tariffs, and add a
+relevance field.
+
+## v5: relevance field, tariff rule, region fix, second example
+**Changes:** added finance_relevant (true/false; if false, why_it_matters is
+"Not relevant to markets."); tariffs/trade deals always geopolitics; company
+deals -> equities, rescues -> credit; region = any place named in the text;
+second good/bad example; flag now for serious allegations or titles the
+summary doesn't answer.
+
+**Result:** 10/10 and 30/30 parsed.
+
+**Better:**
+- "other" down from 14 to 8 of 30
+- Tariff stories consistently geopolitics
+- No filler openings in the 30 run
+- Flag splits 14 true / 16 false; Huang and Evri flagged
+- 5 non-finance stories marked not relevant
+
+**Still wrong:**
+- Region over-corrected: "UK and Ireland" for Bank of England and inflation
+  stories, towns used as regions (TO CHECK against CSV)
+- finance_relevant inconsistent (soft play true, Travelodge false)
+- Poundland labeled credit, equities or other across stories
+- Flag fires often on "title not answered by summary"
+- Retries still not counted
+
+**Lesson:** a fix for one field (region) can overshoot; each version must
+be re-checked against every earlier problem. v5 is the best version so far.
+
+
+# Prompt Log: briefing
+Briefing uses Haiku 5.5 for simplicity and cost. Open question: would Sonnet write a better brief? To test in M6 if there's time.
+
+Brief Version 1:
+Starting with a max token usage of 800, the output was cutoff, most likely that the model hit the cap mid-answer. 
+
+In Top Story [1] never named the central bank, only item [2] says Bank of England, so the model blended two items.
+Only items [1] to [8] are cited. [9] never appears despite "cover every item" in brief_v1. 
+"What to Watch Next" has no [n]
+
+## Brief v1 (Dec 25, 2026)
+Model: claude-haiku-5-5, max_tokens 1500. Input: 9 numbered summaries from stage 1.
+Checks in code: valid [n] numbers, every item cited, every line cited, no URLs.
+Result: passed on attempt 1. 485 words, 2057 in / 1003 out, $0.0007.
+Links added after validation by add_links; checked by hand, they match the stories.
+
+Fixed during development:
+- Output cut off at 800 tokens (last section unfinished): cap raised to 1500
+- Retry loop returned after the first failure: return moved outside the loop
+- Checker passed briefs that skipped items or had uncited lines: now it fails them
+- "Commerce Secretary Lutnick" came from outside knowledge: gone after adding
+  the "don't carry names between items" rule
+
+Still wrong:
+- Item [1] never names the Bank of England (region "not stated"), but the brief
+  says "The Bank of England's rate decision" in Top Story and again in
+  What to Watch. The name was borrowed from item [2]. The rule didn't stop it.
+- Wording drift: the item says Lutnick "said senators were citing fake news";
+  the brief says he "called senators' claims fake news"
+- 485 words against "about 300"
+- Section fit: pension and whiskey stories are under Policy & Tech; the Lutnick
+  hearing (geopolitics) is under Markets
+- Huang allegation: stage 1 flagged it uncertain, but the flag doesn't reach
+  the brief, so it reads like the other items
+- A valid citation doesn't prove the cited item supports the claim
+
+Change for v2: ______ (your words)
+Lesson: ______ (your words)
+
