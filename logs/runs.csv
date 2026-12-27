@@ -1,0 +1,3 @@
+date,n_articles,input_tokens,output_tokens,cost,seconds
+2026-12-26,19,28264,4258,0.004955,24
+2026-12-26,19,28325,4370,0.005017,24
