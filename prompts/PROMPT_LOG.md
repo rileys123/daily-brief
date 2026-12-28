@@ -223,6 +223,10 @@ Still wrong:
   the brief, so it reads like the other items
 - A valid citation doesn't prove the cited item supports the claim
 
-Change for v2: ______ (your words)
-Lesson: ______ (your words)
+Error:
+- the brief mentions "Western Asia", which isno where to be found in any item. The model added it from its own knowledge, violating the "no outside facts" rule. The citation was valid, so the checker couldn't catch it.
+- The Top Story is irrelvant, due to the prompt saying to use item [1] as the top story.
 
+# Summarize v6
+- v6 was supposed to stop copying, but it barely did (3->2)
+- meanwhile, rewording produced four small drift errors; v6 is a tradeoff, not an improvement
