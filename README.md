@@ -9,6 +9,8 @@ The TikTok settlement allegations raise questions about government handling of T
 Excerpt from the brief generated Dec 29, 2026. Sources: NYT
 
 ## How it works
+
+```
 RSS feeds (BBC, NYT, Fed)
         |
    fetch_feeds   ->  clean_articles (dates, 48h window, strip HTML, dedupe)
@@ -20,6 +22,7 @@ RSS feeds (BBC, NYT, Fed)
    generate_brief: second call, numbered items, citations checked in code
         |
    add_links -> briefs/YYYY-MM-DD.md   (+ a row in logs/runs.csv)
+```
 
 **Stage 1: one call per article.** Each article's title and RSS summary go to Claude Haiku 5.5 with a versioned prompt ('prompts/summarize_v5.txt'). The model returns JSON with a topic, region, one-line summary, a hedged "why it matters", affected assests, a finance-relevance flag, and an uncertainty flag. Code strips code fences, parses the JSON, checks the required fields and allowed topics, and retries one time. A failed article becomes 'None' and the run continues.
 
