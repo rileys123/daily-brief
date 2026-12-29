@@ -4,9 +4,9 @@ Turns business and finance news from RSS feeds into a daily one-page briefing wi
 
 ## Sample output
 
-Regulators have released the annual asset-size thresholds used under Community Reinvestment Act regulations [1](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm). These thresholds set which banks fall under different examination requirements, which may matter because they shape compliance obligations for lenders of varying sizes [1](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm).
+The TikTok settlement allegations raise questions about government handling of TikTok-linked funds, which may matter for policy and sentiment around the company and US-China tech relations [8](https://www.nytimes.com/2026/12/28/us/politics/tiktok-settlement-payment.html). Export-control concerns on Nvidia chips extend into the policy debate over China access [2](https://www.nytimes.com/2026/12/29/technology/nvidia-jensen-huang-megaspeed-china-ai-chips.html)[7](https://www.nytimes.com/2026/12/28/business/singapore-megaspeed-charges.html). Nothing else in today's items addresses technology policy.
 
-Excerpt from the brief generated Dec 29, 2026. Sources: Federal Reserve
+Excerpt from the brief generated Dec 29, 2026. Sources: NYT
 
 ## How it works
 RSS feeds (BBC, NYT, Fed)
